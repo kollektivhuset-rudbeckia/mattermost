@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: mm-rud-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mmuser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: mattermost
+      PGUSER: mmuser
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # loopback only, so the migration tooling on the host can reach it
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mattermost:
+    image: mattermost/mattermost-team-edition:10.12.1
+    container_name: mm-rud-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8066:8065"
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mmuser:${POSTGRES_PASSWORD}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: ${SITE_URL:-https://mattermost.rudbeckia.nu}
+      MM_FILESETTINGS_DRIVERNAME: local
+      MM_FILESETTINGS_DIRECTORY: /mattermost/data/
+      # --- Email (carried over from kilo's config.json) ---
+      MM_EMAILSETTINGS_SENDEMAILNOTIFICATIONS: "true"
+      MM_EMAILSETTINGS_SMTPSERVER: smtp.gmail.com
+      MM_EMAILSETTINGS_SMTPPORT: "587"
+      MM_EMAILSETTINGS_SMTPUSERNAME: mattermost@rudbeckia.nu
+      MM_EMAILSETTINGS_SMTPPASSWORD: ${SMTP_PASSWORD}
+      MM_EMAILSETTINGS_CONNECTIONSECURITY: STARTTLS
+      MM_EMAILSETTINGS_ENABLESMTPAUTH: "true"
+      MM_EMAILSETTINGS_REQUIREEMAILVERIFICATION: "false"
+      # kilo left these empty; Gmail rejects a From that isn't the authed user,
+      # so set them explicitly to the SMTP account.
+      MM_EMAILSETTINGS_FEEDBACKNAME: Mattermost
+      MM_EMAILSETTINGS_FEEDBACKEMAIL: mattermost@rudbeckia.nu
+      MM_EMAILSETTINGS_REPLYTOADDRESS: mattermost@rudbeckia.nu
+    volumes:
+      - mm-data:/mattermost/data
+      - mm-config:/mattermost/config
+      - mm-logs:/mattermost/logs
+      - mm-plugins:/mattermost/plugins
+      - mm-client-plugins:/mattermost/client/plugins
+
+volumes:
+  pgdata:
+  mm-data:
+  mm-config:
+  mm-logs:
+  mm-plugins:
+  mm-client-plugins:

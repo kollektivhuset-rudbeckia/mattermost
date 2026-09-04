@@ -1,0 +1,2 @@
+# holds POSTGRES_PASSWORD (and SMTP_PASSWORD where configured)
+.env
